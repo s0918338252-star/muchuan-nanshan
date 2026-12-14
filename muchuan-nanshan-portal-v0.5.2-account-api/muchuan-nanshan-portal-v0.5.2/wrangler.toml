@@ -1,4 +1,4 @@
-name = "muchuan-nanshan-portal"
+name = "muchuan-nanshan"
 main = "src/worker.js"
 compatibility_date = "2026-12-13"
 
