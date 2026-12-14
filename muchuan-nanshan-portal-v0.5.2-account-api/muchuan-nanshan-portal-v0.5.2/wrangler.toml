@@ -1,0 +1,15 @@
+name = "muchuan-nanshan-portal"
+main = "src/worker.js"
+compatibility_date = "2026-12-13"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "muchuan-nanshan-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[vars]
+ENVIRONMENT = "production"
