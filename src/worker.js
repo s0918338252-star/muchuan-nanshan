@@ -93,16 +93,40 @@ export default {
     return json({ok:true},200,{...cors,'set-cookie':sessionCookie('',0)});
    }
    if(path==='/api/auth/me'&&method==='GET') { const user=await currentUser(request,env); return user?json({ok:true,user},200,cors):json({error:'尚未登入。'},401,cors); }
+   // Safe diagnostic endpoint: reveals schema readiness and admin count, never secrets or user data.
+   if(path==='/api/admin/bootstrap/status'&&method==='GET') {
+    if(!env.DB) return json({ok:false,database:false,error:'D1 尚未綁定。'},503,cors);
+    const tableRows=await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all();
+    const tableNames=(tableRows.results||[]).map(x=>x.name);
+    const required=['users','sessions','system_settings','account_tokens','business_code_sequence'];
+    const missing=required.filter(x=>!tableNames.includes(x));
+    let adminCount=null, initialized=null, userColumns=[];
+    if(tableNames.includes('users')) {
+      const a=await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role='admin'").first(); adminCount=a?.n??null;
+      const c=await env.DB.prepare('PRAGMA table_info(users)').all(); userColumns=(c.results||[]).map(x=>x.name);
+    }
+    if(tableNames.includes('system_settings')) {
+      const x=await env.DB.prepare("SELECT value FROM system_settings WHERE key='admin_initialized'").first(); initialized=x?.value??null;
+    }
+    return json({ok:missing.length===0,database:true,requiredTablesPresent:missing.length===0,missingTables:missing,adminCount,initialized,usersHasUsername:userColumns.includes('username'),usersHasRegistrationStatus:userColumns.includes('registration_status'),usersHasBusinessCode:userColumns.includes('business_code')},200,cors);
+   }
    if(path==='/api/admin/bootstrap'&&method==='POST') {
     if(!env.DB||!env.ADMIN_INIT_SECRET) return json({error:'初始化尚未設定。'},503,cors);
     const b=await parse(request); if(b.secret!==env.ADMIN_INIT_SECRET) return json({error:'初始化憑證錯誤。'},403,cors);
     const done=await env.DB.prepare("SELECT value FROM system_settings WHERE key='admin_initialized'").first(); if(done?.value==='1') return json({error:'管理員已初始化，不能再次執行。'},409,cors);
     const name=String(b.name||'').trim(),email=String(b.email||'').trim().toLowerCase(),password=String(b.password||''); if(!name||!/^\S+@\S+\.\S+$/.test(email)||password.length<14) return json({error:'姓名、Email 必填，管理員密碼至少 14 碼。'},400,cors);
     const p=await passwordHash(password),id=uid();
-    await env.DB.batch([
-      env.DB.prepare("INSERT INTO users(id,username,display_name,role,email,password_hash,password_salt,is_active,must_change_password,registration_status,business_code,email_verified_at) VALUES(?,?,?,'admin',?,?,?,1,0,'active','001',?)").bind(id,email,name,email,p.hash,p.salt,new Date().toISOString()),
-      env.DB.prepare("INSERT INTO system_settings(key,value) VALUES('admin_initialized','1')")
-    ]);
+    const existing=await env.DB.prepare('SELECT id,role FROM users WHERE lower(email)=? OR username=?').bind(email,email).first();
+    if(existing) return json({error:existing.role==='admin'?'此管理員 Email 已存在；請先確認帳號狀態，不要重複初始化。':'此 Email 已被其他帳號使用。'},409,cors);
+    try {
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO users(id,username,display_name,role,email,password_hash,password_salt,is_active,must_change_password,registration_status,business_code,email_verified_at) VALUES(?,?,?,'admin',?,?,?,1,0,'active','001',?)").bind(id,email,name,email,p.hash,p.salt,new Date().toISOString()),
+        env.DB.prepare("INSERT INTO system_settings(key,value) VALUES('admin_initialized','1')")
+      ]);
+    } catch(e) {
+      console.error('ADMIN_BOOTSTRAP_FAILED', e);
+      return json({error:'管理員初始化資料庫寫入失敗。',detail:String(e?.message||e)},500,cors);
+    }
     return json({ok:true,message:'管理員已初始化，業務識別碼 001。'},201,cors);
    }
    if(path==='/api/admin/registrations'&&method==='GET') {

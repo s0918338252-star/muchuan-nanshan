@@ -1,7 +1,7 @@
 {
   "name": "muchuan-nanshan",
   "private": true,
-  "version": "0.5.2",
+  "version": "0.5.2.1",
   "scripts": {
     "deploy": "wrangler deploy --config ./wrangler.toml",
     "dev": "wrangler dev --config ./wrangler.toml"
