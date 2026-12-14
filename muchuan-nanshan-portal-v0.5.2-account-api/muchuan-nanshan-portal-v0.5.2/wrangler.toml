@@ -9,7 +9,7 @@ binding = "ASSETS"
 [[d1_databases]]
 binding = "DB"
 database_name = "muchuan-nanshan-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "1230c274-d31f-488e-8057-6851331d0eaa"
 
 [vars]
 ENVIRONMENT = "production"
