@@ -51,6 +51,7 @@ export default {
  async fetch(request, env) {
   const url=new URL(request.url), path=url.pathname, method=request.method;
   const cors=corsHeaders(request,env);
+  let diagnosticStage='request-routing';
   if(method==='OPTIONS') return new Response(null,{status:204,headers:{...cors,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'Content-Type','access-control-max-age':'86400'}});
   try {
    if(path==='/api/health') return json({ok:true,service:'muchuan-account-api',database:!!env.DB,mailConfigured:!!(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET&&env.GOOGLE_REFRESH_TOKEN&&env.MAIL_FROM)},200,cors);
@@ -111,21 +112,27 @@ export default {
     return json({ok:missing.length===0,database:true,requiredTablesPresent:missing.length===0,missingTables:missing,adminCount,initialized,usersHasUsername:userColumns.includes('username'),usersHasRegistrationStatus:userColumns.includes('registration_status'),usersHasBusinessCode:userColumns.includes('business_code')},200,cors);
    }
    if(path==='/api/admin/bootstrap'&&method==='POST') {
+    diagnosticStage='bootstrap-check-bindings';
     if(!env.DB||!env.ADMIN_INIT_SECRET) return json({error:'初始化尚未設定。'},503,cors);
+    diagnosticStage='bootstrap-parse-and-authenticate';
     const b=await parse(request); if(b.secret!==env.ADMIN_INIT_SECRET) return json({error:'初始化憑證錯誤。'},403,cors);
+    diagnosticStage='bootstrap-read-initialization-state';
     const done=await env.DB.prepare("SELECT value FROM system_settings WHERE key='admin_initialized'").first(); if(done?.value==='1') return json({error:'管理員已初始化，不能再次執行。'},409,cors);
     const name=String(b.name||'').trim(),email=String(b.email||'').trim().toLowerCase(),password=String(b.password||''); if(!name||!/^\S+@\S+\.\S+$/.test(email)||password.length<14) return json({error:'姓名、Email 必填，管理員密碼至少 14 碼。'},400,cors);
+    diagnosticStage='bootstrap-create-password-hash';
     const p=await passwordHash(password),id=uid();
+    diagnosticStage='bootstrap-check-existing-account';
     const existing=await env.DB.prepare('SELECT id,role FROM users WHERE lower(email)=? OR username=?').bind(email,email).first();
     if(existing) return json({error:existing.role==='admin'?'此管理員 Email 已存在；請先確認帳號狀態，不要重複初始化。':'此 Email 已被其他帳號使用。'},409,cors);
     try {
+      diagnosticStage='bootstrap-write-admin-and-initialized-flag';
       await env.DB.batch([
         env.DB.prepare("INSERT INTO users(id,username,display_name,role,email,password_hash,password_salt,is_active,must_change_password,registration_status,business_code,email_verified_at) VALUES(?,?,?,'admin',?,?,?,1,0,'active','001',?)").bind(id,email,name,email,p.hash,p.salt,new Date().toISOString()),
         env.DB.prepare("INSERT INTO system_settings(key,value) VALUES('admin_initialized','1')")
       ]);
     } catch(e) {
-      console.error('ADMIN_BOOTSTRAP_FAILED', e);
-      return json({error:'管理員初始化資料庫寫入失敗。',detail:String(e?.message||e)},500,cors);
+      console.error('ADMIN_BOOTSTRAP_FAILED', {stage:diagnosticStage,error:String(e?.message||e)});
+      return json({error:'管理員初始化資料庫寫入失敗。',stage:diagnosticStage},500,cors);
     }
     return json({ok:true,message:'管理員已初始化，業務識別碼 001。'},201,cors);
    }
@@ -151,6 +158,9 @@ export default {
    }
    if(path.startsWith('/api/')) return json({error:'Not found'},404,cors);
    return env.ASSETS.fetch(request);
-  } catch(e) { return json({error:'伺服器處理失敗。',detail:env.ENVIRONMENT==='development'?String(e):undefined},500,cors); }
+  } catch(e) {
+    console.error('WORKER_REQUEST_FAILED', {path,stage:diagnosticStage,error:String(e?.message||e)});
+    return json({error:'伺服器處理失敗。',...(path==='/api/admin/bootstrap'?{stage:diagnosticStage}:{}),detail:env.ENVIRONMENT==='development'?String(e):undefined},500,cors);
+  }
  }
 };

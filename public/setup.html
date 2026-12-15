@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>沐川｜管理員首次初始化</title><link rel="stylesheet" href="/styles.css">
+<style>
+body{background:#f2f6f9}.setup-wrap{max-width:760px;margin:7vh auto;padding:22px}.setup-card{background:#fff;border:1px solid #dce5ed;border-radius:18px;padding:30px;box-shadow:0 12px 36px #17324d0b}.setup-card h1{margin-top:0;color:#17324d}.setup-card p{color:#5e7184;line-height:1.7}.setup-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.setup-grid .field{display:flex;flex-direction:column;gap:7px}.setup-grid .wide{grid-column:1/-1}.setup-grid input{width:100%;box-sizing:border-box;padding:13px;border:1px solid #ccd8e2;border-radius:10px;font:inherit}.setup-card button{margin-top:20px;min-width:190px}.notice{background:#fff7e8;border:1px solid #f1dfb9;border-radius:10px;padding:12px;color:#76551c!important;font-size:13px}.result{margin-top:16px;white-space:pre-wrap;line-height:1.6}@media(max-width:620px){.setup-grid{grid-template-columns:1fr}.setup-grid .wide{grid-column:auto}}
+</style></head>
+<body><main class="setup-wrap"><section class="setup-card">
+<p class="kicker">MUCHUAN · FIRST-TIME SETUP</p><h1>管理員首次初始化</h1>
+<p>此頁面僅用於建立第一個管理員帳號。初始化成功後，系統會鎖定此功能，不能重複建立。</p>
+<p class="notice">請從 Cloudflare Worker → Settings → Variables and Secrets，使用已設定的 ADMIN_INIT_SECRET。此值只在本頁送出，不會顯示或儲存在頁面中。請勿把 Secret 貼到聊天或公開訊息。</p>
+<form id="setupForm" class="setup-grid">
+<label class="field wide"><span>初始化憑證（ADMIN_INIT_SECRET）</span><input id="secret" type="password" autocomplete="off" required></label>
+<label class="field"><span>管理員姓名</span><input id="name" value="呂洋豪" required maxlength="80"></label>
+<label class="field"><span>管理員 Email</span><input id="email" type="email" value="s0918338252@gmail.com" required></label>
+<label class="field wide"><span>設定管理員登入密碼（至少 14 碼）</span><input id="password" type="password" minlength="14" autocomplete="new-password" required></label>
+<div class="wide"><button class="btn-primary" id="submitBtn" type="submit">建立管理員帳號</button><p id="result" class="result" role="status"></p></div>
+</form></section></main>
+<script>
+const form=document.getElementById('setupForm'),result=document.getElementById('result'),button=document.getElementById('submitBtn');
+form.addEventListener('submit',async e=>{e.preventDefault();result.textContent='正在初始化，請稍候…';button.disabled=true;
+try{const response=await fetch('/api/admin/bootstrap',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({secret:document.getElementById('secret').value,name:document.getElementById('name').value,email:document.getElementById('email').value,password:document.getElementById('password').value})});const data=await response.json();
+if(!response.ok)throw new Error([data.error||'初始化失敗',data.stage?`錯誤階段：${data.stage}`:'',data.detail?`細節：${data.detail}`:''].filter(Boolean).join('\n'));
+result.textContent='初始化成功！管理員識別碼：001。請前往 /admin.html 使用剛設定的 Email 與密碼登入。';form.reset();
+}catch(err){result.textContent='初始化未完成：\n'+err.message;}finally{button.disabled=false;}
+});
+</script></body></html>
