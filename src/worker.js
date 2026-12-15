@@ -159,8 +159,14 @@ export default {
    if(path.startsWith('/api/')) return json({error:'Not found'},404,cors);
    return env.ASSETS.fetch(request);
   } catch(e) {
-    console.error('WORKER_REQUEST_FAILED', {path,stage:diagnosticStage,error:String(e?.message||e)});
-    return json({error:'伺服器處理失敗。',...(path==='/api/admin/bootstrap'?{stage:diagnosticStage}:{}),detail:env.ENVIRONMENT==='development'?String(e):undefined},500,cors);
+    const errorName = String(e?.name || 'Error').slice(0,80);
+    const errorMessage = String(e?.message || e || 'Unknown error').slice(0,240);
+    console.error('WORKER_REQUEST_FAILED', {path,stage:diagnosticStage,errorName,errorMessage});
+    // Bootstrap diagnostics expose only the crypto exception class/message; never echo secrets or passwords.
+    const bootstrapDiagnostic = path === '/api/admin/bootstrap'
+      ? { stage: diagnosticStage, diagnostic: `${errorName}: ${errorMessage}` }
+      : {};
+    return json({error:'伺服器處理失敗。',...bootstrapDiagnostic,detail:env.ENVIRONMENT==='development'?`${errorName}: ${errorMessage}`:undefined},500,cors);
   }
  }
 };
