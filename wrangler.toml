@@ -1,15 +1,17 @@
 name = "muchuan-nanshan"
-main = "src/worker.js"
-compatibility_date = "2026-12-13"
+main = "沐川code專案/src/worker.js"
+compatibility_date = "2026-12-01"
+keep_vars = true
 
 [assets]
-directory = "./public"
+directory = "./沐川code專案/public"
 binding = "ASSETS"
+run_worker_first = ["/api/*"]
 
 [[d1_databases]]
 binding = "DB"
 database_name = "muchuan-nanshan-db"
 database_id = "1230c274-d31f-488e-8057-6851331d0eaa"
 
-[vars]
-ENVIRONMENT = "production"
+[observability]
+enabled = true
