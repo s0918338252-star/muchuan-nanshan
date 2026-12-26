@@ -7,7 +7,7 @@ export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const put = (el, h) => { el.innerHTML = part(h); };
 
-export const STATUS = { submitted: '已送件', reviewing: '審核中', need_info: '待補件', processing: '投保作業中', completed: '已完成', rejected: '退件', cancelled: '已取消' };
+export const STATUS = { submitted: '已送件', reviewing: '審核中', need_info: '待補件', processing: '投保作業中', unpaid: '待繳費', paid: '繳費確認中', confirmed: '待完成', completed: '已完成', rejected: '退件', cancelled: '已取消' };
 export const PRODUCT = { travel: '旅遊保險', vehicle: '汽機車保險' };
 export const tag = (s) => html`<span class="tag ${s}">${STATUS[s]}</span>`;
 
@@ -84,7 +84,8 @@ export const RIDE = {
 };
 export const rideOf = (product, type) => (product === 'travel' ? 'plane' : type === '機車' ? 'moto' : 'car');
 /* 互動水路圖：點選停靠站，直接在同一頁看該階段的案件 */
-export function flowMap(by, on) {
+export function flowMap(count, on) {
+  const by = { ...count, payment: PAYMENT.reduce((a, k) => a + (count[k] || 0), 0) };
   const max = Math.max(1, ...STAGES.map(([k]) => by[k] || 0));
   return html`<div class="flow"><svg viewBox="0 0 800 96" aria-hidden="true"><g transform="translate(0 6)"><path d="${PATH}" fill="none" stroke="#3a86a8" stroke-width="22" stroke-linecap="round"/><path d="${PATH}" fill="none" stroke="#8ccbdc" stroke-width="13" stroke-linecap="round" opacity=".55"/><path class="moving" d="${PATH}" fill="none" stroke="#e8f6fa" stroke-width="1.6" stroke-linecap="round" transform="translate(0 -4)"/><path class="moving slow" d="${PATH}" fill="none" stroke="#bfe3ee" stroke-width="1.3" stroke-linecap="round" transform="translate(6 4)"/></g></svg>
     ${STAGES.map(([k, l], i) => html`<button type="button" class="st num" data-stage="${k}" aria-pressed="${on === k}" aria-label="${l} ${by[k] || 0} 件" data-x="${STOPS[i][0] / 8}" data-y="${(STOPS[i][1] + 6) / 0.96}" data-k="${(by[k] || 0) / max}">${by[k] || 0}</button>`)}</div>
@@ -94,20 +95,22 @@ export function placeFlow(root) { const s = matchMedia('(max-width:760px)').matc
 
 /* 案件之河：四個停靠點，水流到目前的階段 */
 const PATH = 'M-10 40 C40 12 60 14 100 34 S220 78 300 50 S420 6 500 34 S620 76 700 46 S780 24 812 32';
-const STOPS = [[100, 34], [300, 50], [500, 34], [700, 46]];
-export const STAGES = [['submitted', '送件'], ['reviewing', '審核'], ['processing', '投保作業'], ['completed', '完成']];
+const STOPS = [[80, 25], [240, 62], [400, 21], [560, 54], [720, 39]];
+export const STAGES = [['submitted', '送件'], ['reviewing', '審核'], ['processing', '投保'], ['payment', '繳費'], ['completed', '完成']];
+export const PAYMENT = ['unpaid', 'paid', 'confirmed']; // 三個狀態都屬於「繳費」這一站
+const stageOf = (s) => STAGES.findIndex(([k]) => k === (PAYMENT.includes(s) ? 'payment' : s));
 export function riverSvg(at, stopped, ride) {
-  const reach = [15, 39, 62, 100][at] ?? 0;
+  const reach = [11.2, 30.7, 50.2, 69.6, 100][at] ?? 0;
   const bed = '#dde5e9', water = stopped ? '#b5533f' : '#1d5f86', gold = '#b98a3c';
   return html`<svg viewBox="0 -16 800 100" aria-hidden="true"><path d="${PATH}" fill="none" stroke="${bed}" stroke-width="15" stroke-linecap="round"/>
     ${reach ? html`<path d="${PATH}" fill="none" stroke="${water}" stroke-width="9" stroke-linecap="round" pathLength="100" stroke-dasharray="${reach} 200"/><path d="${PATH}" fill="none" stroke="#e9cd8b" stroke-width="1.6" pathLength="100" stroke-dasharray="${reach} 200" transform="translate(0 -2.5)"/>` : ''}
     ${STOPS.map(([x, y], i) => html`<circle cx="${x}" cy="${y}" r="${i === at ? 13 : 9}" fill="${i === at && !stopped ? '#f3dfa9' : '#fff'}" stroke="${i > at ? '#aebdc6' : stopped && i === at ? water : gold}" stroke-width="${i === at ? 5 : 3.5}"/>`)}${ride ? html`<g transform="translate(${STOPS[at][0] - 25} ${STOPS[at][1] - 47}) scale(1.1)" color="#0d2a44">${RIDE[ride]}</g>` : ''}</svg>`;
 }
 export function caseRiver(c, events = [], type = '') {
-  const idx = STAGES.findIndex(([s]) => s === c.status);
+  const idx = stageOf(c.status);
   const stopped = ['need_info', 'rejected', 'cancelled'].includes(c.status);
   let at = idx;
-  if (stopped) at = Math.max(0, STAGES.findIndex(([s]) => s === events.find((e) => e.to_status === c.status && e.from_status !== c.status)?.from_status));
+  if (stopped) at = Math.max(0, stageOf(events.find((e) => e.to_status === c.status && e.from_status !== c.status)?.from_status));
   const words = { need_info: '水流暫停在這裡，等待補件。', rejected: '這筆案件已退件。', cancelled: '這筆案件已取消。' };
   return html`<div class="river" role="img" aria-label="目前進度：${STATUS[c.status]}">${riverSvg(at, stopped, rideOf(c.product, type))}
     <div class="stops">${STAGES.map(([, l], i) => html`<span class="${i === at ? 'on' : ''}">${l}</span>`)}</div>${stopped ? html`<p class="small muted mt">${words[c.status]}</p>` : ''}</div>`;

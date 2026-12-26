@@ -23,7 +23,7 @@ export const SCHEMA = [
   // 保戶資料：每位公司夥伴各自一份。id_hash 是加了金鑰的雜湊，資料庫裡看不到身分證字號
   `CREATE TABLE IF NOT EXISTS mc_people (id TEXT PRIMARY KEY, agent_id TEXT NOT NULL REFERENCES mc_users(id), id_hash TEXT NOT NULL, payload BLOB NOT NULL, updated_at TEXT NOT NULL, UNIQUE (agent_id, id_hash))`,
   `CREATE INDEX IF NOT EXISTS mc_people_hash ON mc_people (id_hash, updated_at)`,
-  // 沐川編號：NS＋年份＋序號，每年從 001 開始
+  // 沐川編號：完成案件時產生，NS＋年份＋序號，每年從 001 開始
   `CREATE TABLE IF NOT EXISTS mc_serials (case_id TEXT PRIMARY KEY REFERENCES mc_cases(id), year TEXT NOT NULL, n INTEGER NOT NULL, no TEXT NOT NULL UNIQUE, UNIQUE (year, n))`,
   // 要保書、保單等文件：加密後切成小段存放，避開 D1 單列 2 MB 的上限
   `CREATE TABLE IF NOT EXISTS mc_docs (id TEXT PRIMARY KEY, case_id TEXT NOT NULL REFERENCES mc_cases(id), uploader_id TEXT NOT NULL REFERENCES mc_users(id), kind TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, created_at TEXT NOT NULL)`,
@@ -38,4 +38,6 @@ export const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS mc_push_user ON mc_push (user_id)`,
   `CREATE TABLE IF NOT EXISTS mc_config (key TEXT PRIMARY KEY, value BLOB NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS mc_cache (key TEXT PRIMARY KEY, value TEXT NOT NULL, fetched_at TEXT NOT NULL, expires_at TEXT NOT NULL)`,
+  // 案件編號開頭由 MC 改為 NS（南山產物），重複執行沒有影響
+  `UPDATE mc_cases SET case_no = 'NS' || substr(case_no, 3) WHERE case_no LIKE 'MC%'`,
 ];

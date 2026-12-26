@@ -1,6 +1,6 @@
 // 沐川報件系統 API（Cloudflare Workers + D1）
 import { SCHEMA } from './schema.js';
-import { validateCase, twId, STATUS, FLOW } from './rules.js';
+import { validateCase, twId, STATUS, FLOW, PAYMENT } from './rules.js';
 import { NOTICE_VERSION } from './notice.js';
 import { notify, sendMail, mailReady, vapid, pushHostOk } from './notify.js';
 import { flights, fares, sourceStatus } from './travel.js';
@@ -264,6 +264,7 @@ async function listCases(c) {
   const s = scope(c.user), q = c.url.searchParams;
   const where = [s.where], args = [...s.args];
   if (STATUS[q.get('status')]) { where.push('c.status = ?'); args.push(q.get('status')); }
+  if (q.get('status') === 'payment') where.push(`c.status IN (${PAYMENT.map((x) => `'${x}'`)})`);
   if (['travel', 'vehicle'].includes(q.get('product'))) { where.push('c.product = ?'); args.push(q.get('product')); }
   if (c.user.role === 'admin' && q.get('agent')) { where.push('c.agent_id = ?'); args.push(str(q.get('agent'))); }
   const kw = str(q.get('q'), 40);
@@ -358,7 +359,7 @@ async function createCase(c) {
   const res = await c.db.batch([
     // 流水號在同一語句產生，同時送件也不會重複
     c.db.prepare(`INSERT INTO mc_cases (id, case_no, case_date, product, agent_id, client_id, status, title, subtitle, start_date, end_date, people_count, payload, created_at, updated_at)
-      SELECT ?, 'MC' || replace(?, '-', '') || '-' || printf('%03d', (SELECT COUNT(*) + 1 FROM mc_cases WHERE case_date = ?)), ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?
+      SELECT ?, 'NS' || replace(?, '-', '') || '-' || printf('%03d', (SELECT COUNT(*) + 1 FROM mc_cases WHERE case_date = ?)), ?, ?, ?, ?, 'submitted', ?, ?, ?, ?, ?, ?, ?, ?
       RETURNING case_no`).bind(id, day, day, day, d.product, c.user.id, to?.id ?? null, m.title, m.subtitle, m.start, m.end, m.people, payload, t, t),
     event(c, id, 'create', null, 'submitted'),
     audit(c, '新增案件', id),
@@ -414,7 +415,7 @@ async function changeStatus(c, id) {
   need(!['need_info', 'rejected'].includes(to) || note, 400, '請寫明原因，公司夥伴和合作夥伴都會看到。');
   let policy = r.policy_no, premium = r.premium;
   if (to === 'completed') {
-    ({ policy, premium } = policyInput(b));
+    const p = policyInput(b); policy = p.policy || policy; premium = p.premium ?? premium; // 沒有重填就保留原本的內容
   }
   // 送出投保作業時可以同時指派合作夥伴
   // 沒有特別指定時，自動送給固定的合作夥伴
@@ -430,7 +431,7 @@ async function changeStatus(c, id) {
   need(res.meta.changes === 1, 409, '案件狀態剛剛有變動，請重新整理。');
   await c.db.batch([event(c, id, 'status', r.status, to, note), audit(c, `狀態改為${STATUS[to]}`, r.case_no)]);
   const no = serial.results[0]?.no;
-  const [title, text] = { reviewing: ['開始審核', '案件已進入審核。'], need_info: ['需要補件', '請登入查看需要補充的資料。'], processing: ['進入投保作業', '審核已通過，正在辦理投保。'], completed: ['案件已完成', `沐川編號 ${no}。`], rejected: ['案件已退件', '請登入查看退件原因。'], cancelled: ['案件已取消', '這筆案件已取消。'] }[to] || [STATUS[to], ''];
+  const [title, text] = { reviewing: ['開始審核', '案件已進入審核。'], need_info: ['需要補件', '請登入查看需要補充的資料。'], processing: ['進入投保作業', '審核已通過，正在辦理投保。'], completed: ['案件已完成', `投保與繳費都已確認，沐川編號 ${no}。`], rejected: ['案件已退件', '請登入查看退件原因。'], cancelled: ['案件已取消', '這筆案件已取消。'] }[to] || [STATUS[to], ''];
   const msg = { title: `${title} ${r.case_no}`, text, detail: note, caseId: id };
   if (partner && partner.id !== r.client_id) { await audit(c, `指派給${partner.name}`, r.case_no).run(); await tell(c, [partner.id], received(r)); await tell(c, [r.agent_id], msg); }
   else await tell(c, [r.agent_id, clientId].filter(Boolean), msg);
@@ -443,13 +444,31 @@ function policyInput(b) {
   return { policy: str(b.policyNo, 40) || null, premium };
 }
 async function setPolicy(c, id) {
-  const r = await getCase(c, id), { policy, premium } = policyInput(await body(c.req));
-  need(['processing', 'completed'].includes(r.status), 409, '進入投保作業後才能填寫保單資料。');
-  need(policy, 400, '請填寫保單號碼。');
-  await c.db.batch([c.db.prepare('UPDATE mc_cases SET policy_no = ?, premium = ?, updated_at = ? WHERE id = ?').bind(policy, premium, now(), id), audit(c, '更新保單資料', r.case_no), event(c, id, 'policy', null, null, `保單號碼 ${policy}`)]);
-  const msg = { title: `已回填保單號碼 ${r.case_no}`, text: `${c.user.name}已登錄保險公司保單號碼。`, caseId: id };
-  await tell(c, others(c, r), msg); if (c.user.role !== 'admin') await tell(c, 'admin', msg);
-  return json({ ok: true });
+  const r = await getCase(c, id), p = policyInput(await body(c.req)), locked = ['paid', 'confirmed', 'completed'].includes(r.status);
+  need(['processing', 'completed', ...PAYMENT].includes(r.status), 409, '審核通過後才能填寫保費與保單號碼。');
+  const policy = p.policy || r.policy_no, premium = locked && c.user.role !== 'admin' ? r.premium : p.premium ?? r.premium; // 繳費後，保費只有公司負責人能更正
+  need(p.policy || p.premium, 400, '請填寫保費或保單號碼。');
+  const bill = r.status === 'processing' && p.premium > 0;
+  if (bill) need(await c.db.prepare("SELECT 1 x FROM mc_docs WHERE case_id = ? AND kind = '要保書' LIMIT 1").bind(id).first(), 409, '請先上傳要保書，再填寫保費。');
+  const res = await c.db.prepare('UPDATE mc_cases SET policy_no = ?, premium = ?, status = ?, updated_at = ? WHERE id = ? AND status = ?').bind(policy, premium, bill ? 'unpaid' : r.status, now(), id, r.status).run();
+  need(res.meta.changes === 1, 409, '案件狀態剛剛有變動，請重新整理。');
+  const what = [premium !== r.premium && `保費 ${premium} 元`, policy !== r.policy_no && `保單號碼 ${policy}`].filter(Boolean).join('，');
+  await c.db.batch([audit(c, bill ? '填寫保費，待繳費' : '更新保單資料', r.case_no), ...(what ? [event(c, id, 'policy', null, null, what)] : []), ...(bill ? [event(c, id, 'status', r.status, 'unpaid')] : [])]);
+  if (bill) await tell(c, [r.agent_id], { title: `待繳費 ${r.case_no}`, text: '保費已確認。繳費後，請登入上傳繳費收據。', caseId: id });
+  else { const msg = { title: `保單資料已更新 ${r.case_no}`, text: `${c.user.name}更新了保單資料。`, caseId: id }; await tell(c, others(c, r), msg); if (c.user.role !== 'admin') await tell(c, 'admin', msg); }
+  return json({ ok: true, status: bill ? 'unpaid' : r.status });
+}
+// 合作夥伴確認收據；有問題時退回待繳費
+async function confirmPayment(c, id) {
+  need(c.user.role !== 'agent', 403, '繳費由合作夥伴確認。');
+  const r = await getCase(c, id), b = await body(c.req), back = b.action === 'return', note = str(b.note, 500), to = back ? 'unpaid' : 'confirmed';
+  need(r.status === 'paid', 409, '公司夥伴上傳收據後才能確認。'); need(!back || note, 400, '請寫明收據的問題。');
+  const res = await c.db.prepare("UPDATE mc_cases SET status = ?, updated_at = ? WHERE id = ? AND status = 'paid'").bind(to, now(), id).run();
+  need(res.meta.changes === 1, 409, '案件狀態剛剛有變動，請重新整理。');
+  await c.db.batch([event(c, id, 'status', 'paid', to, note), audit(c, back ? '退回收據' : '確認繳費', r.case_no)]);
+  if (back) await tell(c, [r.agent_id], { title: `收據需要更正 ${r.case_no}`, text: '請登入查看原因，並重新上傳收據。', detail: note, caseId: id });
+  else await tell(c, 'admin', { title: `已確認繳費 ${r.case_no}`, text: '合作夥伴已確認繳費，可以完成案件。', caseId: id });
+  return json({ ok: true, status: to });
 }
 async function addMemo(c, id) {
   await getCase(c, id);
@@ -461,23 +480,27 @@ async function addMemo(c, id) {
 // 固定合作夥伴：設定後，報件會自動送到這個帳號，不必逐件指派
 async function autoPartner(c) {
   const r = await c.db.prepare("SELECT value FROM mc_config WHERE key = 'auto_partner'").first();
-  if (!r) return null;
-  const v = JSON.parse(r.value), u = await c.db.prepare("SELECT id, name FROM mc_users WHERE id = ? AND role = 'client' AND status = 'active'").bind(v.partnerId).first();
+  if (!r) { // 還沒設定時，只有一位合作夥伴就送給他；有兩位以上則由公司負責人選擇
+    const { results: p } = await c.db.prepare("SELECT id, name FROM mc_users WHERE role = 'client' AND status = 'active' LIMIT 2").all();
+    return p.length === 1 ? { ...p[0], when: 'approve', byDefault: true } : null;
+  }
+  const v = JSON.parse(r.value); if (v.partnerId === 'off') return null;
+  const u = await c.db.prepare("SELECT id, name FROM mc_users WHERE id = ? AND role = 'client' AND status = 'active'").bind(v.partnerId).first();
   return u && { ...u, when: v.when };
 }
 async function getSettings(c) {
-  const [a, p] = await Promise.all([autoPartner(c), c.db.prepare("SELECT id, name FROM mc_users WHERE role = 'client' AND status = 'active' ORDER BY name LIMIT 200").all()]);
-  return json({ partnerId: a?.id || '', when: a?.when || 'approve', partners: p.results });
+  const [a, set, p] = await Promise.all([autoPartner(c), c.db.prepare("SELECT 1 x FROM mc_config WHERE key = 'auto_partner'").first(), c.db.prepare("SELECT id, name FROM mc_users WHERE role = 'client' AND status = 'active' ORDER BY name LIMIT 200").all()]);
+  return json({ partnerId: !set ? '' : a?.id || 'off', when: a?.when || 'approve', partners: p.results });
 }
 async function saveSettings(c) {
-  const b = await body(c.req), u = b.partnerId ? await partnerOf(c, str(b.partnerId, 40)) : null, when = b.when === 'submit' ? 'submit' : 'approve';
-  await c.db.batch([u ? c.db.prepare("INSERT INTO mc_config (key, value) VALUES ('auto_partner', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").bind(JSON.stringify({ partnerId: u.id, when })) : c.db.prepare("DELETE FROM mc_config WHERE key = 'auto_partner'"),
-    audit(c, u ? `固定合作夥伴設為${u.name}` : '取消固定合作夥伴', when === 'submit' ? '送件後' : '審核通過後')]);
+  const b = await body(c.req), off = b.partnerId === 'off', u = b.partnerId && !off ? await partnerOf(c, str(b.partnerId, 40)) : null, when = b.when === 'submit' ? 'submit' : 'approve';
+  await c.db.batch([u || off ? c.db.prepare("INSERT INTO mc_config (key, value) VALUES ('auto_partner', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").bind(JSON.stringify({ partnerId: off ? 'off' : u.id, when })) : c.db.prepare("DELETE FROM mc_config WHERE key = 'auto_partner'"),
+    audit(c, u ? `固定合作夥伴設為${u.name}` : off ? '關閉自動送出' : '固定合作夥伴改為預設', when === 'submit' ? '送件後' : '審核通過後')]);
   return json({ ok: true });
 }
 
 /* ---------- 文件：要保書、保單 ---------- */
-const PART = 1000000, DOC_MAX = 8e6, DOC_KIND = ['要保書', '保單', '其他文件'];
+const PART = 1000000, DOC_MAX = 8e6, DOC_KIND = ['要保書', '保單', '繳費收據', '其他文件'];
 const docMime = (b) => (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46 ? 'application/pdf' : b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg' : b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 ? 'image/png' : null);
 const others = (c, r) => [r.agent_id, r.client_id].filter((x) => x && x !== c.user.id);
 async function addDoc(c, id) {
@@ -497,6 +520,14 @@ async function addDoc(c, id) {
     // 內容都寫入後才建立文件紀錄，中途失敗不會留下打不開的檔案
     await c.db.batch([c.db.prepare('INSERT INTO mc_docs (id, case_id, uploader_id, kind, name, mime, size, created_at) VALUES (?,?,?,?,?,?,?,?)').bind(did, id, c.user.id, kind, name, mime, buf.length, now()), event(c, id, 'doc', null, null, `${kind}：${name}`)]);
   } catch (e) { await c.db.prepare('DELETE FROM mc_doc_parts WHERE doc_id = ?').bind(did).run(); throw e; }
+  if (kind === '繳費收據' && c.user.role !== 'client') { // 上傳收據就等於回報已繳費
+    const paid = await c.db.prepare("UPDATE mc_cases SET status = 'paid', updated_at = ? WHERE id = ? AND status = 'unpaid'").bind(now(), id).run();
+    if (paid.meta.changes === 1) {
+      await c.db.batch([event(c, id, 'status', 'unpaid', 'paid'), audit(c, '上傳收據，待確認繳費', r.case_no)]);
+      await tell(c, r.client_id ? [r.client_id] : 'admin', { title: `已繳費，請確認 ${r.case_no}`, text: '公司夥伴已上傳繳費收據，請登入確認。', caseId: id });
+      return json({ id: did, status: 'paid' }, 201);
+    }
+  }
   const msg = { title: `新文件 ${r.case_no}`, text: `${c.user.name}上傳了${kind}。`, caseId: id };
   await tell(c, others(c, r), msg); if (c.user.role !== 'admin') await tell(c, 'admin', msg);
   return json({ id: did }, 201);
@@ -616,14 +647,14 @@ async function overview(c) {
     q(`SELECT c.status, COUNT(*) n FROM mc_cases c WHERE ${s.where} GROUP BY c.status`, ...s.args),
     q(`SELECT substr(c.case_date, 1, 7) m, COUNT(*) n FROM mc_cases c WHERE ${s.where} GROUP BY m ORDER BY m DESC LIMIT 6`, ...s.args),
     q(`SELECT COALESCE(SUM(c.premium), 0) premium, COUNT(*) n FROM mc_cases c WHERE ${s.where} AND c.status = 'completed'`, ...s.args),
-    q(`SELECT ${LIST} FROM mc_cases c JOIN mc_users a ON a.id = c.agent_id WHERE ${s.where} AND c.status IN (${c.user.role === 'admin' ? "'submitted','reviewing','processing'" : "'need_info'"})
+    q(`SELECT ${LIST} FROM mc_cases c JOIN mc_users a ON a.id = c.agent_id WHERE ${s.where} AND c.status IN (${c.user.role === 'admin' ? "'submitted','reviewing','confirmed'" : "'need_info','unpaid'"})
       ORDER BY c.updated_at LIMIT 8`, ...s.args),
     q(`SELECT ${LIST} FROM mc_cases c JOIN mc_users a ON a.id = c.agent_id WHERE ${s.where} AND c.start_date >= ? AND c.status NOT IN ('cancelled','rejected')
       ORDER BY c.start_date LIMIT 5`, ...s.args, t),
   ];
   if (c.user.role === 'admin') stmts.push(
     q(`SELECT u.id, u.name, u.business_code, COUNT(c.id) total,
-        COALESCE(SUM(c.status IN ('submitted','reviewing','need_info','processing')), 0) open,
+        COALESCE(SUM(c.status IN ('submitted','reviewing','need_info','processing','unpaid','paid','confirmed')), 0) open,
         COALESCE(SUM(c.status = 'completed'), 0) done, COALESCE(SUM(CASE WHEN c.status = 'completed' THEN c.premium END), 0) premium
       FROM mc_users u LEFT JOIN mc_cases c ON c.agent_id = u.id WHERE u.role IN ('agent','admin') AND u.status IN ('active','disabled')
       GROUP BY u.id ORDER BY total DESC, u.business_code LIMIT 100`),
@@ -709,6 +740,7 @@ const routes = [
   ['GET', `/api/cases/${ID}/docs/${ID}`, any, readDoc],
   ['DELETE', `/api/cases/${ID}/docs/${ID}`, any, dropDoc],
   ['GET', `/api/cases/${ID}/messages`, any, listMessages],
+  ['POST', `/api/cases/${ID}/payment`, any, confirmPayment],
   ['POST', `/api/cases/${ID}/messages`, any, addMessage],
   ['GET', '/api/admin/settings', admin, getSettings],
   ['POST', '/api/admin/settings', admin, saveSettings],

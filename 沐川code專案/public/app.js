@@ -1,4 +1,4 @@
-import { html, $, $$, put, api, tag, STATUS, PRODUCT, STAGES, dt, day, money, local, today, toast, dialog, busy, linkDialog, noticeDialog, caseRiver, flowMap, placeFlow } from './lib.js';
+import { html, $, $$, put, api, tag, STATUS, PRODUCT, STAGES, PAYMENT, dt, day, money, local, today, toast, dialog, busy, linkDialog, noticeDialog, caseRiver, flowMap, placeFlow } from './lib.js';
 import { wizard, loadEdit, resetDraft, resumeSend, fillSample } from './form.js';
 import { startWater } from './water.js';
 import { travelPage } from './travel.js';
@@ -71,12 +71,12 @@ function tokenView(page, token) {
 
 /* ---------- 外框：頁首、選單、主視覺（版面同學長原版） ---------- */
 const NAV = {
-  admin: [['#/apps', '功能首頁'], ['#/', '報件中心'], ['#/overview', '總覽'], ['#/notices', '通知'], ['#/cases', '全部案件'], ['#/people', '保戶資料'], ['#/users', '帳號管理'], ['#/travel', '航班票價'], ['#/retire', '退休試算'], ['#/audit', '操作紀錄']],
-  agent: [['#/apps', '功能首頁'], ['#/', '報件中心'], ['#/overview', '總覽'], ['#/notices', '通知'], ['#/cases', '我的案件'], ['#/people', '保戶資料'], ['#/travel', '航班票價'], ['#/retire', '退休試算']],
+  admin: [['#/apps', '功能首頁'], ['#/', '南山產物報件中心'], ['#/overview', '總覽'], ['#/notices', '通知'], ['#/cases', '全部案件'], ['#/people', '保戶資料'], ['#/users', '帳號管理'], ['#/travel', '航班票價'], ['#/retire', '退休試算'], ['#/audit', '操作紀錄']],
+  agent: [['#/apps', '功能首頁'], ['#/', '南山產物報件中心'], ['#/overview', '總覽'], ['#/notices', '通知'], ['#/cases', '我的案件'], ['#/people', '保戶資料'], ['#/travel', '航班票價'], ['#/retire', '退休試算']],
   client: [['#/apps', '功能首頁'], ['#/cases', '收到的報件'], ['#/notices', '通知'], ['#/travel', '航班票價'], ['#/retire', '退休試算']],
 };
 const ROLE = { admin: '公司負責人', agent: '公司夥伴', client: '合作夥伴' };
-const HERO = { apps: ['MUCHUAN · WORKSPACE', '功能首頁', '選擇要使用的功能。'], retire: ['MUCHUAN · RETIREMENT PLANNER', '退休金試算', '勞保、勞退、國民年金一起算，看清楚退休後每月有多少。'], notices: ['MUCHUAN · NOTICES', '通知', '案件一有進度，就會通知到你的手機。'], people: ['MUCHUAN · CUSTOMERS', '保戶資料', '報件時自動保存，下次輸入證號就能帶入。'], '': ['MUCHUAN · SUBMISSION PORTAL', '案件報件中心', '集中管理報件流程，讓每一筆案件清楚、有效率地完成。'], overview: ['MUCHUAN · OVERVIEW', '營運總覽', '所有案件目前流到哪一站，一眼就看得到。'], cases: ['MUCHUAN · CASES', '案件管理', '查詢案件進度、補件與保單資料。'], case: ['MUCHUAN · CASE', '案件詳情', '進度、資料與歷程都在這裡。'], users: ['MUCHUAN · ACCOUNTS', '帳號管理', '核准公司夥伴，管理所有人的使用狀態。'], travel: ['MUCHUAN · TRAVEL DATA', '航班票價', '即時航班與近期票價，協助確認行程。'], audit: ['MUCHUAN · AUDIT LOG', '操作紀錄', '誰在何時查看或變更了資料。'] };
+const HERO = { apps: ['MUCHUAN · WORKSPACE', '功能首頁', '選擇要使用的功能。'], retire: ['MUCHUAN · RETIREMENT PLANNER', '退休金試算', '勞保、勞退、國民年金一起算，看清楚退休後每月有多少。'], notices: ['MUCHUAN · NOTICES', '通知', '案件一有進度，就會通知到你的手機。'], people: ['MUCHUAN · CUSTOMERS', '保戶資料', '報件時自動保存，下次輸入證號就能帶入。'], '': ['MUCHUAN · SUBMISSION PORTAL', '南山產物報件中心', '集中管理報件流程，讓每一筆案件清楚、有效率地完成。'], overview: ['MUCHUAN · OVERVIEW', '營運總覽', '所有案件目前流到哪一站，一眼就看得到。'], cases: ['MUCHUAN · CASES', '案件管理', '查詢案件進度、補件與保單資料。'], case: ['MUCHUAN · CASE', '案件詳情', '進度、資料與歷程都在這裡。'], users: ['MUCHUAN · ACCOUNTS', '帳號管理', '核准公司夥伴，管理所有人的使用狀態。'], travel: ['MUCHUAN · TRAVEL DATA', '航班票價', '即時航班與近期票價，協助確認行程。'], audit: ['MUCHUAN · AUDIT LOG', '操作紀錄', '誰在何時查看或變更了資料。'] };
 function chrome(seg) {
   put($('#actions'), me ? html`<span class="secure-dot">安全作業環境</span><button type="button" class="login-btn" id="acct">${me.name}　${ROLE[me.role]}${me.businessCode ? ` ${me.businessCode}` : ''}</button>`
     : html`<span class="secure-dot">安全作業環境</span><button type="button" class="account-apply-btn" id="openAccountApply">個人帳戶申請</button><button type="button" class="login-btn" id="login">登入</button><span class="internal-tag">夥伴專用</span>`);
@@ -98,7 +98,7 @@ function drawNav(seg = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]) {
   const num = { '#/notices': c.unread || null, '#/cases': c.total, '#/users': c.pending || null };
   const pill = (k, v, hot) => (v == null ? '' : html`<span class="n num ${hot && v ? 'hot' : ''} ${old[k] != null && old[k] !== v ? 'tick' : ''}">${v}</span>`);
   const pages = NAV[me.role].map(([h, l]) => html`<a href="${h}" ${on(h) ? html`aria-current="page"` : ''}>${l}${pill(h, num[h], ['#/users', '#/notices'].includes(h))}</a>`);
-  put(side, html`<h2>分頁</h2><ul>${pages.map((x) => html`<li>${x}</li>`)}</ul><h2>案件水路</h2><ul>${(me.role === 'client' ? ['need_info', 'processing', 'completed'] : ['submitted', 'reviewing', 'need_info', 'processing', 'completed']).map((k) => html`<li><a href="#/cases?status=${k}" ${st === k ? html`aria-current="page"` : ''}>${STATUS[k]}${pill(k, by[k] || 0, k === 'need_info')}</a></li>`)}</ul><p>${counts ? html`件數更新於 ${dt(counts.at)}` : '讀取件數中…'}</p>`);
+  put(side, html`<h2>分頁</h2><ul>${pages.map((x) => html`<li>${x}</li>`)}</ul><h2>案件水路</h2><ul>${(me.role === 'client' ? ['need_info', 'processing', ...PAYMENT, 'completed'] : ['submitted', 'reviewing', 'need_info', 'processing', ...PAYMENT, 'completed']).map((k) => html`<li><a href="#/cases?status=${k}" ${st === k ? html`aria-current="page"` : ''}>${STATUS[k]}${pill(k, by[k] || 0, ['need_info', { agent: 'unpaid', client: 'paid', admin: 'confirmed' }[me.role]].includes(k))}</a></li>`)}</ul><p>${counts ? html`件數更新於 ${dt(counts.at)}` : '讀取件數中…'}</p>`);
   put(nav, html`<div>${pages}</div>`);
   if (counts) old = { ...by, '#/cases': c.total, '#/users': c.pending || null };
 }
@@ -112,11 +112,11 @@ function account() {
 }
 
 /* ---------- 功能首頁：依帳號身分顯示功能磚 ---------- */
-const TILE = { '#/': ['填寫旅遊險或汽機車險報件', '產物報件'], '#/overview': ['各階段件數與每月統計', '產物報件'], '#/cases': [{ client: '查看送到你帳號的報件、回填保單', agent: '自己經手的案件與進度', admin: '所有人的案件與審核' }, '產物報件'], '#/people': ['曾報件的保戶，下次可自動帶入', '產物報件'], '#/notices': ['案件進度與新留言', '工具'], '#/travel': ['即時航班、票價與 AI 找機票', '工具'], '#/retire': ['勞保、勞退與國民年金試算', '工具'], '#/users': ['核准帳號、設定固定合作夥伴', '管理'], '#/audit': ['誰在何時查看或變更資料', '管理'] };
+const TILE = { '#/': ['填寫旅遊險或汽機車險報件', '南山產物報件'], '#/overview': ['各階段件數與每月統計', '南山產物報件'], '#/cases': [{ client: '查看送到你帳號的報件、回填保單', agent: '自己經手的案件與進度', admin: '所有人的案件與審核' }, '南山產物報件'], '#/people': ['曾報件的保戶，下次可自動帶入', '南山產物報件'], '#/notices': ['案件進度與新留言', '工具'], '#/travel': ['即時航班、票價與 AI 找機票', '工具'], '#/retire': ['勞保、勞退與國民年金試算', '工具'], '#/users': ['核准帳號、設定固定合作夥伴', '管理'], '#/audit': ['誰在何時查看或變更資料', '管理'] };
 function appsView(page) {
   const c = counts || {}, num = { '#/cases': c.total, '#/notices': c.unread, '#/users': c.pending }, group = {};
   NAV[me.role].filter(([h]) => TILE[h]).forEach(([h, l]) => { const [d, g] = TILE[h]; (group[g] ??= []).push([h, l, d[me.role] || d]); });
-  put(page, html`<div class="content apps">${['產物報件', '工具', '管理'].filter((g) => group[g]).map((g) => html`<section><h2>${g}</h2><div class="tiles">${group[g].map(([h, l, d]) => html`<a class="tile" href="${h}"><b>${l}${num[h] ? html` <span class="n num">${num[h]}</span>` : ''}</b><span>${d}</span></a>`)}</div></section>`)}</div>`);
+  put(page, html`<div class="content apps">${['南山產物報件', '工具', '管理'].filter((g) => group[g]).map((g) => html`<section><h2>${g}</h2><div class="tiles">${group[g].map(([h, l, d]) => html`<a class="tile" href="${h}"><b>${l}${num[h] ? html` <span class="n num">${num[h]}</span>` : ''}</b><span>${d}</span></a>`)}</div></section>`)}</div>`);
 }
 
 /* ---------- 總覽 ---------- */
@@ -131,12 +131,11 @@ function monthBars(months) {
     return html`<rect x="${x}" y="${120 - h}" width="36" height="${h}" rx="4" fill="#1d5f86"/><text x="${x + 18}" y="${112 - h}" text-anchor="middle" font-size="13" font-weight="700" fill="#0d2a44">${m.n}</text><text x="${x + 18}" y="140" text-anchor="middle" font-size="12" fill="#546b79">${Number(m.m.slice(5))} 月</text>`;
   })}<line x1="0" x2="360" y1="120.5" y2="120.5" stroke="#cddae1"/></svg>`;
 }
-// 沐川編號是系統自動產生的內部編號，和保險公司核發的保單號碼分開顯示
-const numbers = (c) => (c.status !== 'completed' && !c.policy_no ? '' : html`<p class="mt">沐川編號 <b class="num">${c.serial_no || '完成後產生'}</b>　保險公司保單號碼 <b class="num">${c.policy_no || '尚未登錄'}</b>${c.premium != null ? html`　保費 <b class="num">${money(c.premium)}</b>` : ''}</p>`);
+const numbers = (c) => (c.status !== 'completed' && !c.policy_no && c.premium == null ? '' : html`<p class="mt">${c.serial_no ? html`沐川編號 <b class="num">${c.serial_no}</b>　` : ''}保險公司保單號碼 <b class="num">${c.policy_no || '尚未登錄'}</b>${c.premium != null ? html`　保費 <b class="num">${money(c.premium)}</b>` : ''}</p>`);
 async function homeView(page) {
   const d = await api('/overview'), n = (s) => d.byStatus[s] || 0, admin = me.role === 'admin';
   const sum = (f) => (admin ? d.users.filter(f).reduce((a, u) => a + u.n, 0) : 0), pending = sum((u) => u.status === 'pending');
-  const total = Object.values(d.byStatus).reduce((a, b) => a + b, 0), open = n('submitted') + n('reviewing') + n('need_info') + n('processing');
+  const total = Object.values(d.byStatus).reduce((a, b) => a + b, 0), open = n('submitted') + n('reviewing') + n('need_info') + n('processing') + PAYMENT.reduce((a, k) => a + n(k), 0);
   put(page, html`<div class="content">${pending ? html`<p class="notice">有 ${pending} 個帳號等待核准。<a href="#/users">前往審核</a></p>` : ''}
     <div class="stones"><a href="#/cases"><span>${admin ? '全公司案件' : '我的案件'}</span><b class="num">${total}</b></a><div><span>進行中</span><b class="num">${open}</b></div><a href="#/cases?status=completed"><span>完成件數</span><b class="num">${d.done.n}</b></a><div><span>完成保費</span><b class="num">${money(d.done.premium)}</b></div></div>
     <section class="panel mt"><div class="row between"><h2>案件之河</h2><span class="muted small">點選任一站，下方清單會跟著切換</span></div>${flowMap(d.byStatus)}
@@ -147,13 +146,13 @@ async function homeView(page) {
       <div><section class="panel"><h2>每月送件</h2>${monthBars(d.months)}</section>
       <section class="panel"><h2>即將出發</h2>${d.upcoming.length ? html`<ul class="list">${d.upcoming.map((c) => html`<li><a href="#/case/${c.id}">${c.title}・${c.subtitle}</a><br><span class="muted small num">${day(c.start_date)} 出發・${STATUS[c.status]}</span></li>`)}</ul>` : html`<p class="empty">沒有即將出發的旅遊案件。</p>`}</section></div></div></div>`);
   placeFlow(page);
-  const box = $('#stageList', page), base = () => put(box, html`<h2>${admin ? '等你處理' : '等你補件'}</h2>${d.attention.length ? caseRows(d.attention, admin) : html`<p class="empty">${admin ? '沒有等待處理的案件。' : '沒有需要補件的案件。'}</p>`}`);
+  const box = $('#stageList', page), base = () => put(box, html`<h2>${admin ? '等你處理' : '等你補件或繳費'}</h2>${d.attention.length ? caseRows(d.attention, admin) : html`<p class="empty">${admin ? '沒有等待處理的案件。' : '沒有需要補件或繳費的案件。'}</p>`}`);
   let cur = null, turn = 0; base();
   $$('[data-stage]', page).forEach((b) => { b.onclick = async () => {
     const k = b.dataset.stage, t = ++turn; cur = cur === k ? null : k;
     $$('[data-stage][aria-pressed]', page).forEach((x) => x.setAttribute('aria-pressed', x.dataset.stage === cur));
     if (!cur) return base();
-    try { const r = await api(`/cases?status=${k}`); if (t === turn) put(box, html`<div class="row between"><h2>${STATUS[k]}　<span class="muted small num">${r.total} 件</span></h2>${r.total > 8 ? html`<a href="#/cases?status=${k}">查看全部</a>` : ''}</div>${r.total ? caseRows(r.items.slice(0, 8), admin) : html`<p class="empty">這一站目前沒有案件。</p>`}`); } catch (e) { toast(e.message); }
+    try { const r = await api(`/cases?status=${k}`); if (t === turn) put(box, html`<div class="row between"><h2>${STATUS[k] || '繳費階段'}　<span class="muted small num">${r.total} 件</span></h2>${r.total > 8 ? html`<a href="#/cases?status=${k}">查看全部</a>` : ''}</div>${r.total ? caseRows(r.items.slice(0, 8), admin) : html`<p class="empty">這一站目前沒有案件。</p>`}`); } catch (e) { toast(e.message); }
   }; });
 }
 
@@ -164,7 +163,7 @@ async function casesView(page, q) {
   const opt = (v, l, k) => html`<option value="${v}" ${(q.get(k) || '') === v ? html`selected` : ''}>${l}</option>`;
   const pages = Math.ceil(d.total / d.size), link = (p) => { const u = new URLSearchParams(q); u.set('page', p); return `#/cases?${u}`; };
   put(page, html`<section class="panel content"><div class="row between"><h2>${admin ? '全部案件' : partner ? '收到的報件' : '我的案件'}　<span class="muted small num">共 ${d.total} 件</span></h2>${partner ? '' : html`<a class="btn-primary" href="#/">新增報件</a>`}</div><form class="filters mt"><label class="field"><input type="search" name="q" aria-label="搜尋" placeholder="案件編號、姓名、地點或車牌" value="${q.get('q') || ''}"></label>
-      <label class="field"><select name="status" aria-label="狀態">${opt('', '全部狀態', 'status')}${Object.entries(STATUS).map(([v, l]) => opt(v, l, 'status'))}</select></label>
+      <label class="field"><select name="status" aria-label="狀態">${opt('', '全部狀態', 'status')}${q.get('status') === 'payment' ? opt('payment', '繳費階段', 'status') : ''}${Object.entries(STATUS).map(([v, l]) => opt(v, l, 'status'))}</select></label>
       <label class="field"><select name="product" aria-label="險種">${opt('', '全部險種', 'product')}${Object.entries(PRODUCT).map(([v, l]) => opt(v, l, 'product'))}</select></label>
       ${admin ? html`<label class="field"><select name="agent" aria-label="公司夥伴">${opt('', '全部公司夥伴', 'agent')}${users.items.filter((u) => u.business_code).map((u) => opt(u.id, `${u.business_code} ${u.name}`, 'agent'))}</select></label>` : html`<button class="btn-outline">搜尋</button>`}</form>
       ${d.items.length ? caseRows(d.items, admin || partner) : html`<p class="empty">${partner && !q.toString() ? '目前沒有指派給你的報件。有新報件時會通知你。' : '沒有符合條件的案件。'}</p>`}
@@ -182,13 +181,23 @@ async function caseView(page, id) {
   const client = me.role === 'client', editable = c.mine && ['submitted', 'need_info'].includes(c.status) && !client;
   const why = ['need_info', 'rejected'].includes(c.status) && events.find((e) => e.to_status === c.status)?.note;
   const who = d.applicant || d.owner;
-  const canPolicy = me.role !== 'agent' && ['processing', 'completed'].includes(c.status), rosterBtn = d.insured ? html`<button class="btn-outline" data-act="roster">匯出公版名冊</button>` : '', docOpen = !['rejected', 'cancelled'].includes(c.status);
+  const canPolicy = me.role !== 'agent' && ['processing', 'completed', ...PAYMENT].includes(c.status), rosterBtn = d.insured ? html`<button class="btn-outline" data-act="roster">匯出公版名冊</button>` : '', docOpen = !['rejected', 'cancelled'].includes(c.status);
   const co = who.identity === '法人', people = d.insured;
+  const hasForm = docs.some((x) => x.kind === '要保書'), money2 = c.premium != null ? money(c.premium) : '';
+  // 每個階段只提示目前該做的一件事；公司負責人可以代替任何一方處理
+  const nextStep = () => { const side = me.role !== 'agent', box = (t, x) => html`<div class="next-step no-print"><b>${t}</b>${x || ''}</div>`;
+    if (c.status === 'processing') return !side ? box('合作夥伴辦理投保中，確認保費後會通知你繳費。') : !hasForm ? box('下一步：上傳要保書，再填寫保費。', html`<div class="row"><label class="upload-btn">上傳要保書<input type="file" data-up="要保書" accept=".pdf,.jpg,.jpeg,.png"></label></div>`)
+      : box('下一步：填寫保費，通知公司夥伴繳費。', html`<form id="bill" class="row"><label class="field"><span>保費（元）</span><input name="premium" type="number" min="1" step="1" inputmode="numeric" required></label><label class="field"><span>保單號碼（可之後再填）</span><input name="policyNo" maxlength="40" autocomplete="off" value="${c.policy_no}"></label><button class="btn-primary">送出，改為待繳費</button><p class="form-message error" role="alert"></p></form>`);
+    if (c.status === 'unpaid') return client ? box(`已通知公司夥伴繳費${money2 ? ` ${money2}` : ''}，等待上傳收據。`) : box(`請繳納保費 ${money2}，再上傳收據。`, html`<div class="row"><label class="upload-btn">上傳繳費收據<input type="file" data-up="繳費收據" accept=".pdf,.jpg,.jpeg,.png"></label></div>`);
+    if (c.status === 'paid') return !side ? box('收據已送出，等待合作夥伴確認。') : box('公司夥伴已上傳收據，請在「文件」查看並確認。', html`<div class="row"><button type="button" class="btn-primary" data-pay="confirm">確認已繳費</button><button type="button" class="btn-outline" data-pay="return">收據有問題，退回</button></div>`);
+    if (c.status === 'confirmed') return box(me.role === 'admin' ? '合作夥伴已確認繳費，可以按「完成案件」。' : '繳費已確認，等待公司負責人完成案件。');
+    return ''; };
+  const sendTo = me.role !== 'admin' ? '' : c.partner_name || partners.find((u) => u.id === autoPartner)?.name || ''; // 審核通過後要送給誰
   put(page, html`<div class="content">${why ? html`<p class="notice bad">${c.status === 'need_info' ? '需要補件' : '退件原因'}：${why}</p>` : ''}
     <section class="panel"><div class="panel-heading"><div><p class="kicker num">${c.case_no}</p><h2>${c.title}　${c.subtitle}</h2><p>${PRODUCT[c.product]}・公司夥伴 ${c.agent_name} ${c.agent_code}${client && c.agent_phone ? `・${c.agent_phone}` : ''}</p></div>${tag(c.status)}</div>
-      ${caseRiver(c, events, d.vehicle?.type)}${numbers(c)}
-      ${client ? html`<div class="form-footer no-print"><div class="row">${canPolicy ? html`<button class="btn-primary" data-act="policy">${c.policy_no ? '修改保單號碼' : '回填保單號碼'}</button>` : ''}${rosterBtn}<button class="btn-outline" data-act="print">列印報件資料</button></div></div>` : html`<div class="form-footer no-print"><div class="row">${next.map((s) => html`<button class="${['rejected', 'cancelled'].includes(s) ? 'btn-outline danger' : s === 'need_info' ? 'btn-outline' : 'btn-primary'}" data-to="${s}">${{ reviewing: '開始審核', need_info: '要求補件', processing: '進入投保作業', completed: '完成案件', rejected: '退件', cancelled: '取消案件' }[s]}</button>`)}
-        ${rosterBtn}${canPolicy ? html`<button class="btn-outline" data-act="policy">${c.policy_no ? '修改保單資料' : '登錄保單號碼'}</button>` : ''}${editable ? html`<a class="${c.status === 'need_info' ? 'btn-primary' : 'btn-outline'}" href="#/edit/${id}">${c.status === 'need_info' ? '補件' : '修改內容'}</a>` : ''}${me.role === 'agent' && editable ? html`<button class="btn-outline danger" data-to="cancelled">取消案件</button>` : ''}${me.role === 'admin' && !['rejected', 'cancelled'].includes(c.status) ? html`<button class="btn-outline" data-act="assign">${c.client_linked ? '改派合作夥伴' : '指派合作夥伴'}</button>` : ''}<span class="muted">${c.client_linked ? `合作夥伴　${c.partner_name}` : '尚未指派合作夥伴'}</span></div></div>`}</section>
+      ${caseRiver(c, events, d.vehicle?.type)}${numbers(c)}${nextStep()}
+      ${client ? html`<div class="form-footer no-print"><div class="row">${canPolicy && c.status !== 'processing' ? html`<button class="btn-outline" data-act="policy">${c.policy_no ? '修改保單號碼' : '填寫保單號碼'}</button>` : ''}${rosterBtn}<button class="btn-outline" data-act="print">列印報件資料</button></div></div>` : html`<div class="form-footer no-print"><div class="row">${next.map((s) => html`<button class="${['rejected', 'cancelled'].includes(s) ? 'btn-outline danger' : s === next[0] && s !== 'need_info' ? 'btn-primary' : 'btn-outline'}" data-to="${s}">${{ reviewing: '開始審核', need_info: '要求補件', processing: sendTo ? `審核通過，送給${sendTo}` : '審核通過', completed: '完成案件', rejected: '退件', cancelled: '取消案件' }[s]}</button>`)}
+        ${rosterBtn}${canPolicy && c.status !== 'processing' ? html`<button class="btn-outline" data-act="policy">${c.policy_no ? '修改保單資料' : '登錄保單號碼'}</button>` : ''}${editable ? html`<a class="${c.status === 'need_info' ? 'btn-primary' : 'btn-outline'}" href="#/edit/${id}">${c.status === 'need_info' ? '補件' : '修改內容'}</a>` : ''}${me.role === 'agent' && editable ? html`<button class="btn-outline danger" data-to="cancelled">取消案件</button>` : ''}${me.role === 'admin' && !['rejected', 'cancelled'].includes(c.status) ? html`<button class="btn-outline" data-act="assign">${c.client_linked ? '改派合作夥伴' : '指派合作夥伴'}</button>` : ''}<span class="muted">${c.client_linked ? `合作夥伴　${c.partner_name}` : '尚未指派合作夥伴'}</span></div></div>`}</section>
     <div class="cols"><div>
       ${d.product === 'travel' ? html`<section class="panel"><h2>投保設定</h2>${dl([['商品', d.trip.productName], ['專案別', d.trip.project], ['投保方式', d.trip.mode], ['旅遊地點', d.trip.destinations.join('、')], ['出發', local(d.trip.start)], ['結束', local(d.trip.end)], ['班機延誤通知', d.delayNotice && d.flights.map((f) => `${f.number}（${day(f.date)}）`).join('、')]])}</section>
         <section class="panel"><h2>要保人</h2>${dl([['姓名', who.name], ['證號', who.nationalId], ['國籍', who.nationality], ['性別', who.gender], ['出生年月日', day(who.birthDate)], ['代表人', who.representative && `${who.representative} ${who.representativeNationality}`], ['手機', who.phone], ['市話', who.landline], ['E-mail', who.email], ['地址', `${who.postalCode} ${who.city}${who.district}${who.address}`], ['與被保險人關係', who.relationship], ['職業', `${who.occupationType} ${who.occupation}`], ['電子保單', who.ePolicy]])}</section>`
@@ -199,31 +208,35 @@ async function caseView(page, id) {
         ${editable ? html`<label class="field mt"><span>上傳照片（最多 6 張，會自動縮小）</span><input type="file" accept="image/*" multiple id="photo"></label>` : ''}</section>` : ''}
       ${d.notes ? html`<section class="panel"><h2>其他備註</h2><p>${d.notes}</p></section>` : ''}${html`<p class="muted small mt">送件人 Email　${d.submitterEmail}${d.notice ? html`<br>個資告知　${d.notice.version} 版，${d.notice.by}於 ${dt(d.notice.at)} 確認` : ''}</p>`}</div>
     <div><section class="panel no-print"><h2>文件</h2>${docs.length ? html`<ul class="list docs">${docs.map((x) => html`<li><a href="${x.url || `/api/cases/${id}/docs/${x.id}`}" download="${x.name}">${x.name}</a>${x.mine ? html`<button type="button" class="link" data-doc="${x.id}" data-n="${x.name}">刪除</button>` : ''}<br><span class="muted small">${x.kind}・${(x.size / 1048576).toFixed(1)} MB・${x.uploader}・${dt(x.created_at)}</span></li>`)}</ul>` : html`<p class="muted">還沒有要保書或保單文件。</p>`}
-      ${docOpen ? html`<div class="doc-up"><select id="docKind" aria-label="文件類型">${['要保書', '保單', '其他文件'].map((x) => html`<option>${x}</option>`)}</select><label class="upload-btn">上傳文件<input type="file" id="doc" accept=".pdf,.jpg,.jpeg,.png"></label></div><p class="muted small">PDF、JPG 或 PNG，每份 8 MB 以內，最多 10 份。</p>` : ''}</section>
+      ${docOpen ? html`<div class="doc-up"><select id="docKind" aria-label="文件類型">${(client ? ['要保書', '保單', '其他文件'] : ['繳費收據', '要保書', '保單', '其他文件']).filter((x) => x !== '繳費收據' || PAYMENT.includes(c.status)).map((x) => html`<option>${x}</option>`)}</select><label class="upload-btn">上傳文件<input type="file" id="doc" accept=".pdf,.jpg,.jpeg,.png"></label></div><p class="muted small">PDF、JPG 或 PNG，每份 8 MB 以內，最多 10 份。</p>` : ''}</section>
     <section class="panel no-print"><h2>案件留言</h2><p class="muted small">公司夥伴、合作夥伴和公司負責人都看得到。</p><div id="msgs" class="msgs" aria-live="polite"></div><form id="msgForm" ${c.client_linked || client ? '' : html`hidden`}><textarea name="text" rows="2" maxlength="1000" required aria-label="留言內容" placeholder="輸入留言"></textarea><p class="form-message error" role="alert"></p><button class="btn-outline">送出留言</button></form></section>
     <section class="panel"><h2>歷程</h2>${client ? '' : html`<form id="memo" class="no-print"><label class="field"><span>內部備註（合作夥伴看不到）</span><input name="note" maxlength="500" required></label>${err}<button class="btn-outline">新增備註</button></form>`}
       <ul class="list log">${events.map((e) => html`<li><b>${eventText(e)}</b>${e.note ? html`<span>${e.note}</span>` : ''}<span class="muted small num">${dt(e.created_at)}・${e.actor}</span></li>`)}</ul></section></div></div></div>`);
   talk(page, id);
   liveFlights(d, page);
   const reload = () => render();
-  const policyFields = () => html`<label class="field"><span>保險公司保單號碼（可留空，之後再登錄）</span><input name="policyNo" maxlength="40" autocomplete="off" value="${c.policy_no}"></label><label class="field"><span>保費（元，可留空）</span><input name="premium" type="number" min="0" step="1" inputmode="numeric" value="${c.premium}"></label>`;
-  if ($('[data-act=policy]')) $('[data-act=policy]').onclick = () => dialog({ title: '保單資料', submit: '儲存', intro: '請填寫保險公司核發的保單號碼。儲存後會通知公司負責人和公司夥伴。', body: html`<div class="stack">${policyFields()}</div>`, onSubmit: async (v) => { await api(`/cases/${id}/policy`, { method: 'POST', body: v }); toast('已儲存'); reload(); } });
+  const policyFields = () => html`<label class="field"><span>保險公司保單號碼（可留空，之後再登錄）</span><input name="policyNo" maxlength="40" autocomplete="off" value="${c.policy_no}"></label><label class="field"><span>保費（元）</span><input name="premium" type="number" min="0" step="1" inputmode="numeric" value="${c.premium}" ${client && ['paid', 'confirmed', 'completed'].includes(c.status) ? html`readonly` : ''}></label>`;
+  if ($('[data-act=policy]')) $('[data-act=policy]').onclick = () => dialog({ title: '保單資料', submit: '儲存', body: html`<div class="stack">${policyFields()}</div>`, onSubmit: async (v) => { await api(`/cases/${id}/policy`, { method: 'POST', body: v }); toast('已儲存'); reload(); } });
+  if ($('#bill')) $('#bill').onsubmit = (e) => { e.preventDefault(); busy(e.target, async () => { await api(`/cases/${id}/policy`, { method: 'POST', body: formData(e.target) }); toast('已改為待繳費，並通知公司夥伴'); reload(); }); };
+  $$('[data-pay]').forEach((b) => { b.onclick = () => { const back = b.dataset.pay === 'return'; dialog({ title: b.textContent, submit: b.textContent, danger: back, intro: back ? '案件會回到待繳費，並通知公司夥伴重新上傳收據。' : '確認後會通知公司負責人完成案件。', body: back ? html`<label class="field"><span>收據的問題（公司夥伴會看到）</span><textarea name="note" maxlength="500" required></textarea></label>` : '', onSubmit: async (v) => { await api(`/cases/${id}/payment`, { method: 'POST', body: { ...v, action: b.dataset.pay } }); toast(back ? '已退回，並通知公司夥伴' : '已確認繳費，並通知公司負責人'); reload(); } }); }; });
   $$('[data-to]').forEach((b) => { b.onclick = () => {
     const to = b.dataset.to, must = ['need_info', 'rejected'].includes(to);
     dialog({ title: b.textContent, submit: b.textContent, danger: ['rejected', 'cancelled'].includes(to),
-      body: html`<div class="stack">${to === 'processing' && me.role === 'admin' ? pick() : ''}${to === 'completed' ? html`<p class="muted small">完成後會自動產生沐川編號，例如 NS${today().slice(0, 4)}001。</p>${policyFields()}` : ''}<label class="field"><span>${must ? '原因（公司夥伴和合作夥伴都會看到）' : '說明（可留空，合作夥伴也會看到）'}</span><textarea name="note" maxlength="500" ${must ? html`required` : ''}></textarea></label></div>`,
-      onSubmit: async (v) => { const r = await api(`/cases/${id}/status`, { method: 'POST', body: { ...v, status: to } }); toast(r.serialNo ? `已完成，沐川編號 ${r.serialNo}` : `已改為「${STATUS[to]}」`); reload(); } });
+      body: html`<div class="stack">${to !== 'processing' ? '' : sendTo ? html`<p>${sendTo}會收到通知，並看到這筆報件的完整資料。要送給別人，請先按「${c.client_linked ? '改派' : '指派'}合作夥伴」。</p>` : pick()}${to === 'completed' ? html`${policyFields()}` : ''}<label class="field"><span>${must ? '原因（公司夥伴和合作夥伴都會看到）' : '說明（可留空，合作夥伴也會看到）'}</span><textarea name="note" maxlength="500" ${must ? html`required` : ''}></textarea></label></div>`,
+      onSubmit: async (v) => { const r = await api(`/cases/${id}/status`, { method: 'POST', body: { ...v, status: to } }); toast(r.serialNo ? `已完成，沐川編號 ${r.serialNo}` : to === 'processing' && sendTo ? `審核通過，已送給${sendTo}` : `已改為「${STATUS[to]}」`); reload(); } });
   }; });
   const pick = () => html`<label class="field"><span>合作夥伴${partners.length ? '' : '（目前沒有已啟用的帳號）'}</span><select name="partnerId"><option value="">${c.client_linked ? '取消指派' : '先不指派'}</option>${partners.map((u) => html`<option value="${u.id}" ${u.id === c.partner_id || (!c.partner_id && u.id === autoPartner) ? html`selected` : ''}>${u.name}</option>`)}</select></label>`;
   if ($('[data-act=assign]')) $('[data-act=assign]').onclick = () => dialog({ title: '指派合作夥伴', submit: '儲存', intro: '被指派的合作夥伴會收到通知，並看到這筆報件的完整資料。改派後，原本的人就看不到。', body: html`<div class="stack">${pick()}</div>`, onSubmit: async (v) => { await api(`/cases/${id}/assign`, { method: 'POST', body: v }); toast(v.partnerId ? '已指派' : '已取消指派'); reload(); } });
   if ($('[data-act=roster]')) $('[data-act=roster]').onclick = () => savePublic(d.insured, `${c.case_no}_旅平險團體名冊.xls`).catch((e) => toast(e.message));
   $$('[data-doc]').forEach((b) => { b.onclick = () => dialog({ title: `刪除「${b.dataset.n}」？`, submit: '刪除', danger: true, intro: '刪除後無法復原。', body: '', onSubmit: async () => { await api(`/cases/${id}/docs/${b.dataset.doc}`, { method: 'DELETE' }); toast('已刪除'); reload(); } }); });
-  if ($('#doc')) $('#doc').onchange = async (e) => {
+  const upload = (kindOf) => async (e) => {
     const f = e.target.files[0]; if (!f) return; if (f.size > 8e6) { e.target.value = ''; return toast('檔案請小於 8 MB'); }
     e.target.disabled = true; toast('上傳中…');
-    try { await api(`/cases/${id}/docs`, { method: 'POST', raw: f, headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(f.name.slice(0, 80)), 'X-Doc-Kind': encodeURIComponent($('#docKind').value) } }); toast('文件已上傳'); } catch (x) { toast(x.message); }
+    try { const r = await api(`/cases/${id}/docs`, { method: 'POST', raw: f, headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(f.name.slice(0, 80)), 'X-Doc-Kind': encodeURIComponent(kindOf()) } }); toast(r.status === 'paid' ? '收據已上傳，並通知合作夥伴確認' : '文件已上傳'); } catch (x) { toast(x.message); }
     reload();
   };
+  if ($('#doc')) $('#doc').onchange = upload(() => $('#docKind').value);
+  $$('[data-up]').forEach((x) => { x.onchange = upload(() => x.dataset.up); });
   if ($('[data-act=print]')) $('[data-act=print]').onclick = () => print();
   if ($('#memo')) $('#memo').onsubmit = (e) => { e.preventDefault(); busy(e.target, async () => { await api(`/cases/${id}/memo`, { method: 'POST', body: formData(e.target) }); reload(); }); };
   if ($('#photo')) $('#photo').onchange = async (e) => {
@@ -283,10 +296,10 @@ async function peopleView(page, q) {
 async function usersView(page) {
   const [{ items }, set] = await Promise.all([api('/admin/users'), api('/admin/settings')]);
   const act = (u) => [u.status === 'pending' && ['approve', '核准', 'btn-primary'], u.status === 'pending' && ['reject', '拒絕', 'btn-outline danger'], u.status === 'active' && ['reset', '重設密碼', 'btn-outline'], u.status === 'active' && u.role !== 'admin' && ['disable', '停用', 'btn-outline danger'], u.status === 'disabled' && ['enable', '啟用', 'btn-outline']].filter(Boolean);
-  put(page, html`<section class="panel content"><h2>固定合作夥伴</h2><p class="muted">設定後，報件會自動送到這個帳號，不用逐件指派。個別案件仍可改派。</p><form id="auto" class="auto"><label class="field"><span>合作夥伴帳號</span><select name="partnerId"><option value="">不自動送出</option>${set.partners.map((u) => html`<option value="${u.id}" ${u.id === set.partnerId ? html`selected` : ''}>${u.name}</option>`)}</select></label><label class="field"><span>什麼時候送出</span><select name="when"><option value="approve">審核通過，進入投保作業時</option><option value="submit" ${set.when === 'submit' ? html`selected` : ''}>公司夥伴送件後立即送出</option></select></label><button class="btn-primary">儲存</button><p class="form-message error" role="alert"></p></form></section><section class="panel"><h2>所有帳號</h2><p class="muted">公司夥伴負責報件；合作夥伴只看得到指派給他的報件。核准前請確認對方身分。</p><div class="table"><table class="cards"><thead><tr><th>姓名</th><th>狀態</th><th>聯絡方式</th><th class="right">案件</th><th>上次登入</th><th></th></tr></thead><tbody>
+  put(page, html`<section class="panel content"><h2>固定合作夥伴</h2><p class="muted">按「審核通過」後，報件會自動送到這個帳號，不用逐件指派。個別案件仍可改派。</p><form id="auto" class="auto"><label class="field"><span>合作夥伴帳號</span><select name="partnerId"><option value="">自動（只有一位合作夥伴時，送給他）</option><option value="off" ${set.partnerId === 'off' ? html`selected` : ''}>不自動送出</option>${set.partners.map((u) => html`<option value="${u.id}" ${u.id === set.partnerId ? html`selected` : ''}>${u.name}</option>`)}</select></label><label class="field"><span>什麼時候送出</span><select name="when"><option value="approve">審核通過後送出</option><option value="submit" ${set.when === 'submit' ? html`selected` : ''}>公司夥伴送件後立即送出</option></select></label><button class="btn-primary">儲存</button><p class="form-message error" role="alert"></p></form></section><section class="panel"><h2>所有帳號</h2><p class="muted">公司夥伴負責報件；合作夥伴只看得到指派給他的報件。核准前請確認對方身分。</p><div class="table"><table class="cards"><thead><tr><th>姓名</th><th>狀態</th><th>聯絡方式</th><th class="right">案件</th><th>上次登入</th><th></th></tr></thead><tbody>
     ${items.map((u) => html`<tr><td><b>${u.name}</b><br><span class="muted small num">${ROLE[u.role]} ${u.business_code || ''}</span></td><td><span class="tag ${u.status}">${USTAT[u.status]}</span></td><td class="small">${u.email}<br>${u.phone}</td><td class="right num" data-l="案件">${u.cases}</td><td class="small num nw" data-l="上次登入">${dt(u.last_login_at)}</td>
       <td><div class="row">${act(u).map(([a, l, k]) => html`<button class="${k} btn-sm" data-u="${u.id}" data-a="${a}" data-n="${u.name}">${l}</button>`)}</div></td></tr>`)}</tbody></table></div></section>`);
-  $('#auto').onsubmit = (e) => { e.preventDefault(); busy(e.target, async () => { const v = formData(e.target); await api('/admin/settings', { method: 'POST', body: v }); toast(v.partnerId ? '已儲存，之後的報件會自動送出' : '已關閉自動送出'); }); };
+  $('#auto').onsubmit = (e) => { e.preventDefault(); busy(e.target, async () => { const v = formData(e.target); await api('/admin/settings', { method: 'POST', body: v }); toast(v.partnerId === 'off' ? '已關閉自動送出' : '已儲存，審核通過的報件會自動送出'); }); };
   $$('[data-u]').forEach((b) => { b.onclick = async () => {
     const { u, a, n } = b.dataset, run = () => api(`/admin/users/${u}/${a}`, { method: 'POST' });
     if (['reject', 'disable'].includes(a)) return dialog({ title: `${b.textContent}「${n}」？`, submit: b.textContent, danger: true, intro: a === 'disable' ? '對方會立即登出，既有案件會保留。之後可以重新啟用。' : '對方將無法使用這個 Email 登入。', body: '', onSubmit: async () => { await run(); render(); } });

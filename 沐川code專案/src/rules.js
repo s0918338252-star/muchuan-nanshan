@@ -1,10 +1,13 @@
 // 案件狀態與欄位檢查。前端也會檢查，但以這裡為準。
-export const STATUS = { submitted: '已送件', reviewing: '審核中', need_info: '待補件', processing: '投保作業中', completed: '已完成', rejected: '退件', cancelled: '已取消' };
+export const STATUS = { submitted: '已送件', reviewing: '審核中', need_info: '待補件', processing: '投保作業中', unpaid: '待繳費', paid: '繳費確認中', confirmed: '待完成', completed: '已完成', rejected: '退件', cancelled: '已取消' };
+// 繳費階段：填保費 → 待繳費 → 公司夥伴上傳收據 → 繳費確認中 → 合作夥伴確認 → 待完成
+export const PAYMENT = ['unpaid', 'paid', 'confirmed'];
 export const FLOW = {
-  submitted: ['reviewing', 'need_info', 'rejected', 'cancelled'],
+  submitted: ['processing', 'reviewing', 'need_info', 'rejected', 'cancelled'],
   reviewing: ['processing', 'need_info', 'rejected', 'cancelled'],
   need_info: ['reviewing', 'rejected', 'cancelled'],
-  processing: ['completed', 'need_info', 'rejected', 'cancelled'],
+  processing: ['need_info', 'rejected', 'cancelled'],
+  unpaid: ['rejected', 'cancelled'], paid: ['rejected', 'cancelled'], confirmed: ['completed', 'rejected', 'cancelled'],
   completed: [], rejected: [], cancelled: [],
 };
 const bad = (m) => { const e = new Error(m); e.status = 400; throw e; };

@@ -14,6 +14,10 @@ const client = () => {
 };
 let n = 0; const ok = (name, a, b = true) => { assert.deepEqual(a, b, name); console.log('✓', name); n++; };
 const id = (seed) => { const d = '1' + String(seed).padStart(7, '0'); let s = 1; for (let i = 0; i < 8; i++) s += +d[i] * (8 - i); return 'A' + d + ((10 - (s % 10)) % 10); };
+const PDF = new Uint8Array(400).fill(65); PDF.set([0x25, 0x50, 0x44, 0x46]);
+const upDoc = (who, id, kind) => who('POST', `/cases/${id}/docs`, PDF, { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(kind), 'X-Doc-Kind': encodeURIComponent(kind) });
+// 走完投保與繳費：要保書 → 保費 → 收據 → 確認
+const settle = async (id, premium = 1200) => { await upDoc(adm, id, '要保書'); await adm('POST', `/cases/${id}/policy`, { premium }); await upDoc(adm, id, '繳費收據'); return (await adm('POST', `/cases/${id}/payment`, { action: 'confirm' })).s; };
 const plus = (k) => new Date(Date.now() + 8 * 36e5 + k * 864e5).toISOString().slice(0, 10);
 const P = (i, x = {}) => ({ name: `測試${i}`, nationalId: id(i), nationality: '本國籍', birthDate: '1990-01-01', gender: '男', guardian: '否', plan: '計劃一', sumInsured: '依計劃別', beneficiary: '法定繼承人', ...x });
 const travel = (k = 2) => ({ product: 'travel', consent: true, submitterEmail: 'a@example.com', trip: { region: '海外', mode: k === 1 ? '單人投保' : '多人團體投保', productName: '海外旅行綜合保險', project: '金平安PRO6', destinations: ['東京'], startDate: plus(10), startTime: '08:00', endDate: plus(15), endTime: '20:00' }, applicant: { ...P(1), phone: '0900000000', email: 'c@example.com', address: '測試地址', relationship: '本人', occupationType: '一般', representative: '代表測試' }, insured: Array.from({ length: k }, (_, i) => P(i + 1)), flights: [{ date: plus(10), number: 'BR198' }], delayNotice: true });
@@ -124,6 +128,7 @@ ok('補件後重新送件', (await a1('PUT', `/cases/${c1}`, travel(3))).s, 200)
 await adm('POST', `/cases/${c1}/status`, { status: 'reviewing' });
 ok('審核中業務不能改', (await a1('PUT', `/cases/${c1}`, travel())).s, 409);
 await adm('POST', `/cases/${c1}/status`, { status: 'processing' });
+ok('繳費確認前不能完成', (await adm('POST', `/cases/${c1}/status`, { status: 'completed' })).s, 409); ok('負責人可代為走完繳費', await settle(c1), 200);
 ok('完成案件', (await adm('POST', `/cases/${c1}/status`, { status: 'completed', policyNo: 'TEST-001', premium: '1200' })).s, 200);
 { // 固定合作夥伴、文件、留言、回填
   ok('公司夥伴不能改設定', (await a1('POST', '/admin/settings', { partnerId: p1 })).s, 403);
@@ -137,7 +142,8 @@ ok('完成案件', (await adm('POST', `/cases/${c1}/status`, { status: 'complete
   ok('其他合作夥伴看不到', (await cl('GET', `/cases/${n1}`)).s, 404);
   await adm('POST', '/admin/settings', { partnerId: p2, when: 'submit' });
   const n2 = (await a1('POST', '/cases', travel())).d.id; ok('可改為送件後立即送出', (await cl2('GET', `/cases/${n2}`)).s, 200);
-  await adm('POST', '/admin/settings', { partnerId: '' }); const n3 = (await a1('POST', '/cases', travel())).d.id; ok('關閉後不自動送出', (await cl2('GET', `/cases/${n3}`)).s, 404);
+  await adm('POST', '/admin/settings', { partnerId: 'off' }); ok('關閉自動送出的設定', (await adm('GET', '/admin/settings')).d.partnerId, 'off'); const n3 = (await a1('POST', '/cases', travel())).d.id; ok('關閉後不自動送出', (await cl2('GET', `/cases/${n3}`)).s, 404);
+  await adm('POST', `/cases/${n3}/status`, { status: 'processing' }); ok('關閉後審核通過也不送', (await cl2('GET', `/cases/${n3}`)).s, 404);
   const pdf = new Uint8Array(3500000); for (let i = 0; i < pdf.length; i++) pdf[i] = (i * 31) & 255; pdf.set([0x25, 0x50, 0x44, 0x46]);
   const H = { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent('要保書 1.pdf'), 'X-Doc-Kind': encodeURIComponent('要保書') };
   const dd = await cl2('POST', `/cases/${n1}/docs`, pdf, H); ok('合作夥伴上傳要保書', dd.s, 201);
@@ -151,10 +157,23 @@ ok('完成案件', (await adm('POST', `/cases/${c1}/status`, { status: 'complete
   ok('雙方看到同一段對話', [(await cl2('GET', `/cases/${n1}/messages`)).d.items.map((m) => [m.text, m.me]), (await a1('GET', `/cases/${n1}/messages`)).d.items.length], [[['請問護照英文姓名？', true], ['TEST ONE', false]], 2]);
   ok('留言通知對方且不含內容', (await a1('GET', '/notices')).d.items.some((x) => x.title.startsWith('新留言') && !x.body.includes('護照')));
   ok('別人看不到留言', (await a2('GET', `/cases/${n1}/messages`)).s, 404);
-  ok('公司夥伴不能回填保單號碼', (await a1('POST', `/cases/${n1}/policy`, { policyNo: 'X' })).s, 403);
-  ok('合作夥伴回填保單號碼', (await cl2('POST', `/cases/${n1}/policy`, { policyNo: 'PN-9', premium: 800 })).s, 200);
-  ok('回填後負責人看得到', (await adm('GET', `/cases/${n1}`)).d.case.policy_no, 'PN-9');
-  ok('回填不會自動結案', (await adm('GET', `/cases/${n1}`)).d.case.status, 'processing');
+  ok('公司夥伴不能回填保單資料', (await a1('POST', `/cases/${n1}/policy`, { policyNo: 'X' })).s, 403);
+  const st = async () => (await adm('GET', `/cases/${n1}`)).d.case, has = async (who, t) => (await who('GET', '/notices')).d.items.some((x) => x.case_id === n1 && x.title.startsWith(t));
+  ok('合作夥伴可先填保單號碼，不影響進度', [(await cl2('POST', `/cases/${n1}/policy`, { policyNo: 'PN-9' })).s, (await st()).status], [200, 'processing']);
+  ok('保費不能空白或為零', (await cl2('POST', `/cases/${n1}/policy`, { premium: 0 })).s, 400);
+  ok('填保費後改為待繳費', [(await cl2('POST', `/cases/${n1}/policy`, { premium: 800 })).d.status, (await st()).status, (await st()).premium, (await st()).policy_no], ['unpaid', 'unpaid', 800, 'PN-9']);
+  ok('公司夥伴收到待繳費通知', await has(a1, '待繳費'));
+  ok('沒有收據不能確認', (await cl2('POST', `/cases/${n1}/payment`, { action: 'confirm' })).s, 409);
+  await upDoc(cl2, n1, '繳費收據'); ok('合作夥伴上傳收據不算繳費', (await st()).status, 'unpaid');
+  ok('公司夥伴上傳收據', [(await upDoc(a1, n1, '繳費收據')).d.status, (await st()).status], ['paid', 'paid']); ok('合作夥伴收到繳費通知', await has(cl2, '已繳費，請確認'));
+  ok('公司夥伴不能自己確認', (await a1('POST', `/cases/${n1}/payment`, { action: 'confirm' })).s, 403); ok('別的合作夥伴不能確認', (await cl('POST', `/cases/${n1}/payment`, { action: 'confirm' })).s, 404);
+  ok('退回收據要寫原因', (await cl2('POST', `/cases/${n1}/payment`, { action: 'return' })).s, 400);
+  await cl2('POST', `/cases/${n1}/payment`, { action: 'return', note: '金額看不清楚' }); ok('退回後回到待繳費', [(await st()).status, await has(a1, '收據需要更正')], ['unpaid', true]);
+  await upDoc(a1, n1, '繳費收據'); await cl2('POST', `/cases/${n1}/policy`, { premium: 1 }); ok('繳費後合作夥伴不能改保費', (await st()).premium, 800);
+  ok('合作夥伴確認繳費', [(await cl2('POST', `/cases/${n1}/payment`, { action: 'confirm' })).d.status, await has(adm, '已確認繳費')], ['confirmed', true]);
+  ok('合作夥伴不能完成案件', (await cl2('POST', `/cases/${n1}/status`, { status: 'completed' })).s, 403);
+  ok('繳費階段可篩選', (await adm('GET', '/cases?status=payment')).d.items.map((x) => x.id), [n1]);
+  { const n5 = (await a1('POST', '/cases', travel())).d.id; await adm('POST', `/cases/${n5}/status`, { status: 'processing' }); ok('沒有要保書不能填保費', (await adm('POST', `/cases/${n5}/policy`, { premium: 5 })).s, 409); await adm('POST', `/cases/${n5}/status`, { status: 'cancelled' }); }
   await adm('POST', `/cases/${n1}/assign`, { partnerId: p1 });
   ok('改派後新的人看不到先前對話', (await cl('GET', `/cases/${n1}/messages`)).d.items.length, 0);
   ok('原本的人不能再留言或下載', [(await cl2('POST', `/cases/${n1}/messages`, { text: 'x' })).s, (await cl2('GET', `/cases/${n1}/docs/${dd.d.id}`)).s], [404, 404]);
@@ -168,7 +187,8 @@ ok('完成後自動編號', [await numOf(c1), (await adm('GET', `/cases/${c1}`))
 { const rest = many.slice(1).map((r) => r.d.id);
   for (const st of ['reviewing', 'processing']) await Promise.all(rest.map((x) => adm('POST', `/cases/${x}/status`, { status: st, partnerId: st === 'processing' && x === rest[0] ? p2 : '' })));
   ok('送出投保作業時一起指派', (await cl2('GET', `/cases/${rest[0]}`)).s, 200);
-  ok('未完成前沒有編號', await numOf(rest[0]), null);
+  ok('未完成前沒有沐川編號', await numOf(rest[0]), null);
+  for (const x of rest) await settle(x, 0 + 1);
   await Promise.all(rest.map((x) => adm('POST', `/cases/${x}/status`, { status: 'completed' })));
   ok('同時完成編號連續不重複', (await Promise.all(rest.map(numOf))).sort(), [2, 3, 4].map((i) => `NS${yr}00${i}`));
   ok('可用編號搜尋', (await adm('GET', `/cases?q=ns${yr}003`)).d.total, 1);
@@ -200,8 +220,8 @@ if (process.env.STUB) {
   ok('通知信不含原因與個資', !JSON.stringify(mails).match(/缺英文姓名|測試1|A1000/));
 }
 const ov = (await adm('GET', '/overview')).d;
-ok('總覽保費正確', [ov.done.n, ov.done.premium, ov.byStatus.submitted], [4, 1200, 5]);
-ok('側欄件數依角色區分', [(await adm('GET', '/counts')).d.total, (await a2('GET', '/counts')).d.total, (await cl('GET', '/counts')).d.total, (await a2('GET', '/counts')).d.pending], [10, 1, 2, 0]);
+ok('總覽保費正確', [ov.done.n, ov.done.premium, ov.byStatus.submitted], [4, 1203, 4]);
+ok('側欄件數依角色區分', [(await adm('GET', '/counts')).d.total, (await a2('GET', '/counts')).d.total, (await cl('GET', '/counts')).d.total, (await a2('GET', '/counts')).d.pending], [11, 1, 2, 0]);
 ok('業務總覽只算自己', (await a2('GET', '/overview')).d.done.n, 0);
 
 if (process.env.STUB) {
@@ -221,6 +241,11 @@ const rs = (await adm('POST', `/admin/users/${u2}/reset`)).d.url.split('/').pop(
 ok('重設密碼', (await client()('POST', '/reset', { token: rs, password: 'new-agent-password' })).s, 200);
 ok('重設後舊登入失效', (await a2('GET', '/cases')).s, 401);
 await a2('POST', '/login', { email: 'a2@example.com', password: 'new-agent-password' });
+{ const act = (await adm('GET', '/admin/settings')).d.partners; await adm('POST', '/admin/settings', { partnerId: '' });
+    const n4 = (await a1('POST', '/cases', travel())).d.id, dflt = (await adm('GET', `/cases/${n4}`)).d.autoPartner; ok('沒設定時，只有一位合作夥伴才預設送出', dflt, act.length === 1 ? act[0].id : '');
+    const off = act.filter((x) => x.id !== p2); for (const x of off) await adm('POST', `/admin/users/${x.id}/disable`);
+    ok('已送件可直接審核通過', (await adm('POST', `/cases/${n4}/status`, { status: 'processing' })).s, 200); ok('唯一的合作夥伴自動收到', (await cl2('GET', `/cases/${n4}`)).s, 200);
+    for (const x of off) await adm('POST', `/admin/users/${x.id}/enable`); }
 await adm('POST', `/admin/users/${u2}/disable`);
 ok('停用後立即失效', (await a2('GET', '/cases')).s, 401);
 const t = client(); let last; for (let i = 0; i < 10; i++) last = await t('POST', '/login', { email: 'nobody@example.com', password: 'x' });
