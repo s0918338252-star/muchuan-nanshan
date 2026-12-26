@@ -1,0 +1,18 @@
+# 只給自己電腦測試用。這裡的金鑰是假的，不要用在正式網站。
+name = "muchuan-local"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "muchuan-local"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[vars]
+ADMIN_INIT_SECRET = "local-init-secret"
+DATA_KEY = "local-test-only-key-0123456789-abcdef"

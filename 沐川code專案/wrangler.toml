@@ -1,0 +1,19 @@
+name = "muchuan-nanshan"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+# 保留在 Cloudflare 網頁上設定的變數
+keep_vars = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# muchuan-nanshan-db 的 Database ID（不是密碼）
+[[d1_databases]]
+binding = "DB"
+database_name = "muchuan-nanshan-db"
+database_id = "1230c274-d31f-488e-8057-6851331d0eaa"
+
+[observability]
+enabled = true
